@@ -208,3 +208,180 @@ def test_unknown_sid_is_404():
 
 def test_invalid_sid_on_stream_is_422():
     assert client().get("/stream", params={"sid": "bad sid!"}).status_code == 422
+
+
+# ------------------------------------------------------------------ poll-modus
+@pytest.fixture
+def polled():
+    """Geeft een sid terug en ruimt die poll-sessie na de test op, zodat hij
+    niet halverwege een volgende test door de reaper verdwijnt."""
+    sids = []
+
+    def make(sid):
+        sids.append(sid)
+        return sid
+
+    yield make
+    with server.SESSIONS_LOCK:
+        for sid in sids:
+            server.SESSIONS.pop(sid, None)
+
+
+def frame(c, sid):
+    r = c.get("/frame", params={"sid": sid})
+    assert r.status_code == 200, r.text
+    return r
+
+
+def poll_for(c, sids, seconds):
+    """Haal `seconds` lang frames op voor alle sids (zoals de poll-pagina doet)."""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        for sid in sids:
+            frame(c, sid)
+        time.sleep(0.04)
+
+
+def count(c):
+    return c.get("/debug/sessions").json()["count"]
+
+
+def test_frame_returns_jpeg(polled):                       # criterium 1
+    c = client()
+    r = frame(c, polled("poll_jpeg"))
+    assert r.headers["content-type"] == "image/jpeg"
+    assert r.headers["cache-control"] == "no-store"
+    jpeg = r.content
+    assert jpeg[:2] == b"\xff\xd8" and jpeg[-2:] == b"\xff\xd9"
+    img = Image.open(io.BytesIO(jpeg))
+    assert img.format == "JPEG"
+    assert img.size == (server.E.COLS * server.CW, server.E.ROWS * server.CH)
+
+
+def test_frame_changes_over_time(polled):                  # criterium 2
+    c = client()
+    sid = polled("poll_change")
+    a = frame(c, sid).content
+    time.sleep(0.1)
+    b = frame(c, sid).content
+    assert a != b
+
+
+@pytest.mark.parametrize("params", [{}, {"sid": ""}, {"sid": "bad sid!"},
+                                    {"sid": "x" * 65}])
+def test_frame_invalid_sid_is_422(params):
+    assert client().get("/frame", params=params).status_code == 422
+
+
+def test_frame_reuses_session(polled):
+    c = client()
+    sid = polled("poll_reuse")
+    before = count(c)
+    frame(c, sid)
+    assert count(c) == before + 1
+    session = server.SESSIONS[sid]
+    assert session.poll is True
+    time.sleep(0.06)
+    frame(c, sid)
+    assert server.SESSIONS[sid] is session          # zelfde Eye
+    assert count(c) == before + 1
+    assert debug(c, sid)["frames"] == 2
+
+
+def test_poll_sessions_are_independent(polled):            # criterium 3
+    c = client()
+    a, b = polled("poll_a"), polled("poll_b")
+    frame(c, a), frame(c, b)
+    started = time.monotonic()
+    assert post(c, sid=a, x=0.8, y=0).json() == {"ok": True}
+    poll_for(c, [a, b], 0.8)
+    da, db = debug(c, a), debug(c, b)
+    assert da["yaw"] > 0.05
+    if time.monotonic() - started < 1.4:    # daarna mag b zelf rondkijken
+        assert abs(db["yaw"]) < 0.05
+
+
+def test_input_works_for_poll_session(polled):             # criterium 4
+    c = client()
+    sid = polled("poll_input")
+    frame(c, sid)
+    assert post(c, sid=sid, x=0.8, y=0, key="O").status_code == 200
+    assert post(c, sid=sid, x=0.8, y=0, key="m").status_code == 200
+    poll_for(c, [sid], 0.8)
+    d = debug(c, sid)
+    assert d["yaw"] > 0.05
+    assert d["threat"] > 0.3 and d["msg_mode"] is True
+
+
+def test_index_poll_mode_has_no_stream():                  # criterium 5
+    c = client()
+    r = c.get("/", params={"mode": "poll"})
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/html")
+    assert r.headers["cache-control"] == "no-store"
+    assert "/stream" not in r.text
+    assert "/frame" in r.text
+    assert "/input" in r.text                      # invoer blijft werken
+    assert "sid = pollSid" in r.text               # input pas na het eerste frame
+    default = c.get("/").text
+    assert "/stream" in default and "/frame" not in default
+
+
+def test_stream_still_works_beside_poll(viewers, polled):  # criterium 6
+    c = client()
+    frame(c, polled("poll_side"))
+    v = viewers("stream_side")
+    assert v.wait_frames(10, timeout=2.5), "minder dan 10 frames: %d" % v.frames
+
+
+def test_reaper_removes_idle_poll_sessions(viewers, polled, monkeypatch):  # 7
+    monkeypatch.setattr(server, "POLL_TIMEOUT", 0.5)
+    monkeypatch.setattr(server, "REAPER_TICK", 0.2)
+    viewers("reaper_stream")                       # stream-sessie: niet raken
+    sid = polled("poll_idle")
+    with TestClient(server.app) as c:              # `with` start de lifespan (reaper)
+        frame(c, sid)
+        before = count(c)
+        end = time.monotonic() + 5.0
+        while time.monotonic() < end and server._get_session(sid) is not None:
+            time.sleep(0.1)
+        assert c.get("/debug/session", params={"sid": sid}).status_code == 404
+        assert count(c) < before                   # count daalt
+        assert c.get("/debug/session", params={"sid": "reaper_stream"}).status_code == 200
+
+
+def test_reaper_keeps_active_poll_session(polled, monkeypatch):
+    monkeypatch.setattr(server, "POLL_TIMEOUT", 0.5)
+    sid = polled("poll_active")
+    frame(client(), sid)
+    assert server.reap_poll_sessions() == 0           # net gezien
+    assert server.reap_poll_sessions(time.monotonic() + 1.0) >= 1
+    assert server._get_session(sid) is None
+
+
+def test_frame_throttle(polled):                           # criterium 8
+    c = client()
+    sid = polled("poll_throttle")
+    frame(c, sid)
+    time.sleep(0.1)                                # throttle-venster voorbij
+    before = debug(c, sid)["frames"]
+    results = []
+
+    def hit():
+        results.append(frame(client(), sid).content)
+
+    threads = [threading.Thread(target=hit) for _ in range(5)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=5)
+    assert len(results) == 5
+    assert all(r[:2] == b"\xff\xd8" for r in results)
+    assert debug(c, sid)["frames"] - before <= 2
+
+
+def test_frame_on_stream_sid_does_not_make_it_poll(viewers):
+    c = client()
+    viewers("stream_then_frame")
+    frame(c, "stream_then_frame")
+    assert server.SESSIONS["stream_then_frame"].poll is False
