@@ -1,0 +1,16 @@
+.git
+.github
+.venv
+venv
+node_modules
+__pycache__
+*.pyc
+.pytest_cache
+*.mp4
+shot_*.png
+style_*.png
+.env*
+docs
+.worktrees
+tests
+compose*.yml
