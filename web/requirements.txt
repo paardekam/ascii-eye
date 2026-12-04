@@ -1,0 +1,4 @@
+fastapi==0.165.*
+uvicorn==0.55.*
+numpy==2.5.*
+pillow==13.0.*

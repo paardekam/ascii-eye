@@ -18,10 +18,15 @@ Run:  .venv/bin/python eye.py
 Laat je muis 1,5 seconde stilliggen en hij gaat zelf rondkijken (saccades).
 """
 import math
+import os
 import time
 
 import numpy as np
-import pygame
+
+try:
+    import pygame
+except ImportError:          # webversie (container) draait zonder pygame
+    pygame = None
 from PIL import Image, ImageDraw, ImageFont
 
 # ---- hier draai je aan ----------------------------------------------------
@@ -37,7 +42,7 @@ HUD = True                    # telemetrie-overlay
 SCANLINES = 0.22              # 0 = uit, 0.5 = zware CRT
 MESSAGE = "I SEE YOU  "       # tekstmodus: waar het oog van gemaakt is
 FPS = 60
-FONT_PATH = "/System/Library/Fonts/Menlo.ttc"
+FONT_PATH = os.environ.get("EYE_FONT", "/System/Library/Fonts/Menlo.ttc")
 # ---------------------------------------------------------------------------
 
 RAMPS = {
@@ -388,6 +393,8 @@ def compose(atlas, idx, rgb, cw, ch, buf=None):
 # ------------------------------------------------------------- main
 def main():
     global HUD
+    if pygame is None:
+        raise SystemExit("pygame ontbreekt: pip install pygame")
     pygame.init()
     atlas, cw, ch = build_atlas()
     W, H = COLS * cw, ROWS * ch
