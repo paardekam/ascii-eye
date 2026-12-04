@@ -342,13 +342,15 @@
   // ------------------------------------------------------------ test-hook
   // Alleen-lezen toestand voor tests. fixed({t, mx, my}) zet de live-loop stil
   // en rendert precies 1 deterministische stap; fixed() zonder argument
-  // hervat de live-loop.
+  // hervat de live-loop. Let op: een t die lager is dan een eerdere blink
+  // geeft (net als in eye.py) wijd open leden; gebruik oplopende t of een
+  // verse pagina.
   window.__asciiEye = Object.freeze({
     state: function () {
       return {
         yaw: eye.yaw, pitch: eye.pitch, pupil: eye.pupil, idle: eye.idle,
         glitch: glitch, threat: threat, msgMode: msgMode, hud: hud,
-        frames: frames, waveT: eye.wave_t, t: t,
+        frames: frames, waveT: eye.wave_t, t: t, blinkT: eye.blink_t,
         mx: mx, my: my, fps: fps, scale: S, running: running
       };
     },
