@@ -27,6 +27,8 @@ desktop. Zelf lokaal bouwen in plaats van de image te pullen:
 docker compose -f compose.yml -f compose.build.yml up -d --build
 ```
 
+Lukt het niet in een embedded webview, gebruik dan http://127.0.0.1:1979/?mode=poll
+
 ## De 7 stappen (dit is letterlijk de volgorde in eye.py)
 
 1. **Raster** — leg een grid van 168x74 cellen over het scherm. Elke cel krijgt een
