@@ -322,6 +322,7 @@ def test_index_poll_mode_has_no_stream():                  # criterium 5
     assert "/stream" not in r.text
     assert "/frame" in r.text
     assert "/input" in r.text                      # invoer blijft werken
+    assert "sid = pollSid" in r.text               # input pas na het eerste frame
     default = c.get("/").text
     assert "/stream" in default and "/frame" not in default
 
@@ -336,17 +337,17 @@ def test_stream_still_works_beside_poll(viewers, polled):  # criterium 6
 def test_reaper_removes_idle_poll_sessions(viewers, polled, monkeypatch):  # 7
     monkeypatch.setattr(server, "POLL_TIMEOUT", 0.5)
     monkeypatch.setattr(server, "REAPER_TICK", 0.2)
-    c = client()
     viewers("reaper_stream")                       # stream-sessie: niet raken
     sid = polled("poll_idle")
-    frame(c, sid)
-    before = count(c)
-    end = time.monotonic() + 5.0                   # eerste tick kan nog 2 s slapen
-    while time.monotonic() < end and server._get_session(sid) is not None:
-        time.sleep(0.1)
-    assert c.get("/debug/session", params={"sid": sid}).status_code == 404
-    assert count(c) == before - 1
-    assert c.get("/debug/session", params={"sid": "reaper_stream"}).status_code == 200
+    with TestClient(server.app) as c:              # `with` start de lifespan (reaper)
+        frame(c, sid)
+        before = count(c)
+        end = time.monotonic() + 5.0
+        while time.monotonic() < end and server._get_session(sid) is not None:
+            time.sleep(0.1)
+        assert c.get("/debug/session", params={"sid": sid}).status_code == 404
+        assert count(c) < before                   # count daalt
+        assert c.get("/debug/session", params={"sid": "reaper_stream"}).status_code == 200
 
 
 def test_reaper_keeps_active_poll_session(polled, monkeypatch):

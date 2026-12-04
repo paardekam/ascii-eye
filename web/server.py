@@ -14,6 +14,7 @@ Endpoints
     GET  /debug/sessions   aantal open sessies
 """
 import asyncio
+import contextlib
 import logging
 import math
 import os
@@ -22,6 +23,7 @@ import sys
 import threading
 import time
 import uuid
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
 
@@ -82,8 +84,6 @@ Session("warmup", ATLAS, CW, CH).render()
 SESSIONS: dict = {}
 SESSIONS_LOCK = threading.Lock()
 
-app = FastAPI(title="ASCII EYE", docs_url=None, redoc_url=None, openapi_url=None)
-
 
 # ------------------------------------------------------------ sessies
 def _resolve_sid(*candidates):
@@ -139,18 +139,30 @@ def reap_poll_sessions(now=None):
     return len(stale)
 
 
-def _reaper_loop():
+async def _reaper():
+    """Achtergrond-task: elke REAPER_TICK s de stille poll-sessies opruimen."""
     while True:
-        time.sleep(REAPER_TICK)
+        await asyncio.sleep(REAPER_TICK)
         try:
             reap_poll_sessions()
         except Exception:                      # reaper mag nooit stoppen
             log.exception("reaper faalde")
 
 
-# Achtergrond-thread i.p.v. een lifespan-task: draait onder uvicorn én in tests
-# (TestClient zonder `with` start geen lifespan).
-threading.Thread(target=_reaper_loop, name="poll-reaper", daemon=True).start()
+@asynccontextmanager
+async def lifespan(_app):
+    task = asyncio.create_task(_reaper())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
+# De reaper draait als asyncio-task zolang de app leeft (lifespan).
+app = FastAPI(title="ASCII EYE", docs_url=None, redoc_url=None, openapi_url=None,
+              lifespan=lifespan)
 
 
 class SessionStream(StreamingResponse):
