@@ -1,0 +1,4 @@
+# Alleen voor de tests van de webversie:  pip install -r requirements-dev.txt
+-r web/requirements.txt
+pytest==9.2.*
+httpx==0.29.*

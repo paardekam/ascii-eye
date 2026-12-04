@@ -1,0 +1,8 @@
+# Lokaal bouwen in plaats van de GHCR-image te pullen:
+#   docker compose -f compose.yml -f compose.build.yml up -d --build
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ghcr.io/paardekam/ascii-eye:local
