@@ -36,6 +36,13 @@ class Session:
         self.fps = 24.0
         self.frames = 0
         self._last = None
+        # Renders per sessie serialiseren (stream en /frame kunnen tegelijk komen).
+        self.render_lock = threading.RLock()
+        self.last_jpeg = None          # laatst gerenderde JPEG (voor de throttle)
+        self.last_render_t = 0.0       # monotonic, start van de laatste render
+        # Poll-modus (/frame): de reaper ruimt deze sessies op na stilte.
+        self.poll = False
+        self.last_seen = self.t0       # monotonic, bijgewerkt bij elk /frame
 
     def now(self):
         """Tijd sinds de start van deze sessie (zoals `t` in main())."""
@@ -64,8 +71,21 @@ class Session:
                 self.blink_req = True
 
     # ------------------------------------------------------------ render
+    def poll_frame(self, min_interval):
+        """JPEG voor /frame: komt het verzoek binnen `min_interval` seconden na de
+        laatste render, dan het laatste frame opnieuw (geen nieuwe render)."""
+        with self.render_lock:
+            if (self.last_jpeg is not None
+                    and time.monotonic() - self.last_render_t < min_interval):
+                return self.last_jpeg
+            return self.render()
+
     def render(self):
         """Eén frame renderen en als JPEG-bytes teruggeven (draait in een thread)."""
+        with self.render_lock:
+            return self._render()
+
+    def _render(self):
         now = time.monotonic()
         t = now - self.t0
         with self.lock:
@@ -102,7 +122,9 @@ class Session:
                 self.fps = self.fps * 0.9 + (1.0 / dt) * 0.1
         self._last = now
         self.frames += 1
-        return out.getvalue()
+        jpeg = out.getvalue()
+        self.last_jpeg, self.last_render_t = jpeg, now
+        return jpeg
 
     def debug(self):
         with self.lock:
