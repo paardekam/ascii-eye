@@ -32,7 +32,6 @@
   let x = 0, y = 0;          // laatste genormaliseerde positie (-1..1, y omhoog)
   let lastSend = 0;
   let trailing = null;       // timer voor de laatste positie na een throttle-venster
-  let reconnect = null;
 
   // Per tab een eigen sessie-id (randomUUID bestaat niet in elke context).
   function newSid() {
@@ -44,6 +43,11 @@
     return s;
   }
 
+  // De server knipt per modus één van de twee loaders hieronder weg:
+  // `/` houdt de stream-loader, `/?mode=poll` de poll-loader.
+  // <<stream-loader>>
+  let reconnect = null;
+
   function connect() {
     sid = newSid();
     img.src = "/stream?sid=" + sid;
@@ -54,6 +58,39 @@
     if (reconnect) return;
     reconnect = setTimeout(() => { reconnect = null; connect(); }, 1000);
   });
+  // <</stream-loader>>
+  // <<poll-loader>>
+  // Poll-modus voor webviews zonder MJPEG: steeds één JPEG via /frame,
+  // het volgende pas na load/error, dus nooit meer dan één verzoek tegelijk.
+  const POLL_DELAY = 40;     // ms tussen het begin van twee verzoeken (~24 fps)
+  const RETRY_DELAY = 500;   // ms na een fout
+  let counter = 0;
+  let pending = null;
+  let started = 0;           // begin van het lopende verzoek (performance.now)
+  let pollSid = "";          // pas na het eerste frame bestaat de sessie op de server
+
+  function nextFrame() {
+    pending = null;
+    counter += 1;
+    started = performance.now();
+    img.src = "/frame?sid=" + pollSid + "&_=" + counter; // cache-buster
+  }
+
+  function schedule(ms) {
+    if (!pending) pending = setTimeout(nextFrame, Math.max(0, ms));
+  }
+
+  img.addEventListener("load", () => {
+    sid = pollSid;           // vanaf nu mag /input (sessie bestaat)
+    schedule(POLL_DELAY - (performance.now() - started)); // laadtijd telt mee
+  });
+  img.addEventListener("error", () => schedule(RETRY_DELAY));
+
+  function connect() {
+    pollSid = newSid();
+    nextFrame();
+  }
+  // <</poll-loader>>
 
   // Rechthoek van het zichtbare beeld binnen <img> (object-fit: contain = letterbox).
   function imageRect() {
@@ -75,6 +112,7 @@
   }
 
   function post(extra) {
+    if (!sid) return;        // nog geen sessie (poll-modus: wacht op het eerste frame)
     const body = Object.assign({ sid, x, y }, extra);
     try {
       fetch("/input", {
