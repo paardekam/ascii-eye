@@ -39,7 +39,7 @@ class Session:
         # Renders per sessie serialiseren (stream en /frame kunnen tegelijk komen).
         self.render_lock = threading.RLock()
         self.last_jpeg = None          # laatst gerenderde JPEG (voor de throttle)
-        self.last_render_t = 0.0       # monotonic, start van de laatste render
+        self.last_render_t = 0.0       # monotonic, einde van de laatste render
         # Poll-modus (/frame): de reaper ruimt deze sessies op na stilte.
         self.poll = False
         self.last_seen = self.t0       # monotonic, bijgewerkt bij elk /frame
@@ -123,7 +123,8 @@ class Session:
         self._last = now
         self.frames += 1
         jpeg = out.getvalue()
-        self.last_jpeg, self.last_render_t = jpeg, now
+        # Eindtijd: verzoeken die op deze render wachtten krijgen dit frame terug.
+        self.last_jpeg, self.last_render_t = jpeg, time.monotonic()
         return jpeg
 
     def debug(self):
