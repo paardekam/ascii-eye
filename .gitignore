@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+shot_*.png
+style_*.png
+
+eye_demo.mp4
