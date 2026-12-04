@@ -1,0 +1,31 @@
+{
+  "_doc": [
+    "Scenedefinities, gedeeld tussen tests/ref/dump_ref.py (Python, eye.py) en tests/js (JS, core.js).",
+    "Elke scene draait de main()-loop van eye.py na met vaste dt = 1/fps: frame n heeft t = n / fps.",
+    "Per frame: events van dat frame (in volgorde) -> eye.frame -> glitch/threat-verval -> shake (als threat > 0.05) -> to_index -> HUD -> dump van het LAATSTE frame.",
+    "mouse = vaste [mx, my]; mouse_path = optionele lijst [frame, mx, my] die vanaf dat frame geldt.",
+    "events: CLICK = eye.click(t), G = glitch 1.0, O = threat 1.0, M = tekstmodus aan/uit, H = HUD aan/uit, SPACE = knipperen.",
+    "rng_seq: vaste reeks voor eye.rng (random() = volgende waarde, uniform(a, b) = a + (b - a) * volgende waarde), cyclisch; in Python vervangt dump_ref.py eye.rng door deze stub, JS krijgt dezelfde stub.",
+    "shake: vaste [dy, dx] die np.random.randint in dump_ref.py teruggeeft (monkeypatch alleen in dat script), geklemd op het bereik [-a, a] met a = max(1, int(threat * 3)); JS geeft ze mee aan shakeGrid.",
+    "Auto-knipperen (eerste op t = 3.0 s) valt buiten alle scenes (frames / fps < 3.0)."
+  ],
+  "fps": 60,
+  "hud_fps": 60.0,
+  "rng_seq": [0.10, 0.82, 0.31, 0.55, 0.07, 0.93, 0.44, 0.68, 0.21, 0.76, 0.39, 0.12, 0.88, 0.50, 0.63, 0.27],
+  "shake": [1, -2],
+  "scenes": {
+    "center":       {"frames": 60,  "mouse": [0.0, 0.0],   "hud": true, "events": []},
+    "left":         {"frames": 90,  "mouse": [-0.8, 0.0],  "hud": true, "events": []},
+    "right":        {"frames": 90,  "mouse": [0.8, 0.0],   "hud": true, "events": []},
+    "overdrive":    {"frames": 60,  "mouse": [0.25, 0.15], "hud": true, "events": [[0, "O"], [57, "O"]],
+                     "_note": "O op frame 0; tweede O op frame 57 zodat threat*3 >= 2 in het gedumpte frame en de vaste shake (dy=1, dx=-2) binnen het bereik van shake_grid valt (eerdere frames: offset geklemd op [-a, a])"},
+    "glitch_text":  {"frames": 60,  "mouse": [-0.3, 0.4],  "hud": true, "events": [[0, "G"], [0, "M"], [56, "G"]],
+                     "_note": "G op frame 0 is na ~25 frames uitgedoofd; tweede G op frame 56 zodat het gedumpte frame de rijverschuiving nog bevat"},
+    "idle_saccade": {"frames": 120, "mouse": [0.0, 0.0],   "hud": true, "events": []},
+    "click":        {"frames": 31,  "mouse": [0.1, -0.1],  "hud": true, "events": [[6, "CLICK"]],
+                     "_note": "klik op t = 6/60 = 0.1 s, uitlezen op frame 30 = t 0.5 s"},
+    "hud_off":      {"frames": 60,  "mouse": [0.35, -0.25], "hud": true, "events": [[0, "H"]]},
+    "blink":        {"frames": 47,  "mouse": [0.0, 0.2],   "hud": true, "events": [[40, "SPACE"]],
+                     "_note": "extra scene: knipper op frame 40, uitlezen 6 frames later (lid half dicht)"}
+  }
+}
