@@ -62,25 +62,27 @@
   // <<poll-loader>>
   // Poll-modus voor webviews zonder MJPEG: steeds één JPEG via /frame,
   // het volgende pas na load/error, dus nooit meer dan één verzoek tegelijk.
-  const POLL_DELAY = 40;     // ms na een geladen frame
+  const POLL_DELAY = 40;     // ms tussen het begin van twee verzoeken (~24 fps)
   const RETRY_DELAY = 500;   // ms na een fout
   let counter = 0;
   let pending = null;
+  let started = 0;           // begin van het lopende verzoek (performance.now)
   let pollSid = "";          // pas na het eerste frame bestaat de sessie op de server
 
   function nextFrame() {
     pending = null;
     counter += 1;
+    started = performance.now();
     img.src = "/frame?sid=" + pollSid + "&_=" + counter; // cache-buster
   }
 
   function schedule(ms) {
-    if (!pending) pending = setTimeout(nextFrame, ms);
+    if (!pending) pending = setTimeout(nextFrame, Math.max(0, ms));
   }
 
   img.addEventListener("load", () => {
     sid = pollSid;           // vanaf nu mag /input (sessie bestaat)
-    schedule(POLL_DELAY);
+    schedule(POLL_DELAY - (performance.now() - started)); // laadtijd telt mee
   });
   img.addEventListener("error", () => schedule(RETRY_DELAY));
 
