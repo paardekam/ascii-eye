@@ -160,3 +160,53 @@ Toetsen en muis:
   (torus, mandelbulb, tekst). De rest van de pipeline blijft exact hetzelfde.
 - De glitch in `frame()` is gewoon per rij horizontaal rollen + de R/B kanalen
   los verschuiven. Goedkoop en effectief.
+
+## Browser (statisch, publiek)
+
+Publiek: **https://max.paardekam.nl/ascii-eye/**
+
+Dit is een losse JavaScript-port van `eye.py` die volledig in je browser rendert:
+geen server, geen Python, geen build-stap. `index.html` in de repo-root laadt
+`web-static/noise.js`, `web-static/core.js` (de renderwiskunde uit `eye.py`) en
+`web-static/app.js` (canvas, glyph-atlas, muis/touch en toetsen). Alle paden zijn
+relatief, zodat de site ook onder het subpad `/ascii-eye/` werkt.
+
+Lokaal testen vanuit de repo-root:
+
+```bash
+python3 -m http.server 8000
+```
+
+Open http://127.0.0.1:8000/. Of test het echte subpad (alleen `/ascii-eye/`
+bestaat, alles daarbuiten geeft 404, dus een absoluut pad valt meteen op):
+
+```bash
+python3 tests/serve_subpath.py 8001
+```
+
+Open http://127.0.0.1:8001/ascii-eye/.
+
+Besturing is gelijk aan de desktopversie: muis = kijkrichting, klik = schokgolf,
+`O` `G` `M` `H` en spatie. Op telefoon/tablet volgt het oog je vinger en is een
+tik een klik.
+
+- Desktop (het origineel): `.venv/bin/python eye.py`
+- Docker-preview http://127.0.0.1:1979 blijft de aparte serverversie (zie
+  "In de browser" hierboven); die rendert met Python en streamt het beeld.
+- Tests van de port: `node --test tests/js/`; referenties opnieuw maken:
+  `.venv/bin/python tests/ref/dump_ref.py`.
+
+Bekende verschillen met `eye.py`:
+
+- **Font**: de browser rastert de tekens met zijn eigen monospace-font
+  (`ui-monospace, Menlo, ...`) in plaats van PIL + Menlo. Anti-aliasing en de
+  precieze letterbreedte kunnen dus licht afwijken; geometrie, kleuren,
+  compositie en timing zijn gelijk.
+- **Saccades**: de vaste ruisvelden (`jit`/`grain`) zijn identiek aan
+  numpy's `default_rng(7)`, maar de willekeurige kijksprongen gebruiken een
+  eigen JS-random. Zelfde verdeling en timing, andere volgorde. Het beeldschudden
+  bij `O` gebruikt ook een eigen random (zelfde bereik).
+- **FPS** in de HUD is de gemeten browser-framerate. Haalt een toestel geen
+  30 fps, dan schakelt de pagina eenmalig naar een lagere canvasresolutie.
+- **Mobiel**: geen toetsenbord, dus `O` `G` `M` `H` en spatie zijn op touch niet
+  bereikbaar (bewust geen extra knoppen). `ESC` doet in de browser niets.
