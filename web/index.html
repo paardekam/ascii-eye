@@ -66,22 +66,26 @@
   const RETRY_DELAY = 500;   // ms na een fout
   let counter = 0;
   let pending = null;
+  let pollSid = "";          // pas na het eerste frame bestaat de sessie op de server
 
   function nextFrame() {
     pending = null;
     counter += 1;
-    img.src = "/frame?sid=" + sid + "&_=" + counter; // cache-buster
+    img.src = "/frame?sid=" + pollSid + "&_=" + counter; // cache-buster
   }
 
   function schedule(ms) {
     if (!pending) pending = setTimeout(nextFrame, ms);
   }
 
-  img.addEventListener("load", () => schedule(POLL_DELAY));
+  img.addEventListener("load", () => {
+    sid = pollSid;           // vanaf nu mag /input (sessie bestaat)
+    schedule(POLL_DELAY);
+  });
   img.addEventListener("error", () => schedule(RETRY_DELAY));
 
   function connect() {
-    sid = newSid();
+    pollSid = newSid();
     nextFrame();
   }
   // <</poll-loader>>
@@ -106,6 +110,7 @@
   }
 
   function post(extra) {
+    if (!sid) return;        // nog geen sessie (poll-modus: wacht op het eerste frame)
     const body = Object.assign({ sid, x, y }, extra);
     try {
       fetch("/input", {
