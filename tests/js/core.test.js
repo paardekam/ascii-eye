@@ -274,6 +274,25 @@ test("compose: pixel-exact gelijk aan eye.compose (Menlo-atlas uit de referentie
   }
 });
 
+test("browser: UMD zet window.AsciiEyeCore/AsciiEyeNoise, laadvolgorde maakt niet uit", () => {
+  const vm = require("node:vm");
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const src = (f) => fs.readFileSync(path.join(H.ROOT, "web-static", f), "utf8");
+  const win = { atob: (s) => Buffer.from(s, "base64").toString("latin1") };
+  win.self = win;
+  const ctx = vm.createContext(win);   // geen module, geen require, geen Buffer
+  vm.runInContext(src("core.js"), ctx, { filename: "core.js" });
+  vm.runInContext(src("noise.js"), ctx, { filename: "noise.js" });
+  assert.ok(win.AsciiEyeCore && win.AsciiEyeNoise);
+  const eye = new win.AsciiEyeCore.Eye({ rng: H.stubRng(cfg.rng_seq) });
+  assert.equal(eye.jit[0], H.Noise.jit[0]);
+  assert.equal(eye.grain[N - 1], H.Noise.grain[N - 1]);
+  const ref = freshEye();
+  const a = eye.frame(0.25, 0.3, 0.1), b = ref.frame(0.25, 0.3, 0.1);
+  assert.deepEqual(Array.from(a.glyph), Array.from(b.glyph));
+});
+
 test("Eye zonder rng-optie gebruikt de eigen PRNG en blijft binnen bereik", () => {
   const e = new Core.Eye({ seed: 123 });
   for (let n = 0; n < 200; n++) e.frame(n / 60, 0, 0);
