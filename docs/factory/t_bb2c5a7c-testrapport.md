@@ -22,3 +22,29 @@ Build OK, healthcheck `healthy`, `id -u` = 10001, `docker logs`: 0 regels error/
 - Netwerk: 192 /frame-requests, max duur 71 ms, gem. 26 ms, 0× /stream, geen langlopende request.
 - Muis (mouseMoved via CDP): yaw 0.293 → 0.360.
 - Opmerking: in een verborgen tab (visibilityState=hidden) throttlet de browser setTimeout tot ~1 fps; dat is browsergedrag, niet de app.
+
+---
+# Ronde 2 (kaart t_9408b312): integratie main + poll-mode (incl. JS-port) en image-test
+
+Merge: origin/main + origin/factory/poll-mode op de integratiebranch, schoon, geen conflicten.
+`git diff origin/main -- eye.py` = leeg (renderer ongewijzigd).
+
+## Suite
+- pytest: 29 passed.
+
+## Image-test (ascii-eye:itest, poort 18080)
+- `docker build -t ascii-eye:itest .` OK; healthcheck `healthy`; `id -u` = 10001 (non-root).
+- AC1 `/frame?sid=aaaa1111`: 200, `content-type: image/jpeg`, `cache-control: no-store`, bytes ffd8..ffd9 (112 kB). Zonder sid en met ongeldige sid: 422.
+- AC2 twee requests 100 ms uit elkaar: verschillende bytes.
+- AC3/4 POST /input x=0.8 op sid A: yaw A 0.275, yaw B 0.004 (onafhankelijk); werkt voor poll-sessie. /input op onbekende sid: 404.
+- AC5 `/?mode=poll`: geen `/stream`, wel `/frame`; `/` bevat nog `/stream`.
+- AC6 `/stream`: 49 JPEG-frames in 2 s.
+- AC7 reaper: `/debug/sessions` count 4 -> 0 na 17 s zonder /frame; /debug/session 404.
+- AC8 throttle: 5 requests direct achter elkaar: frames 1 -> 2.
+- AC9 build/healthy/non-root: zie boven. `docker logs`: geen errors/tracebacks.
+
+## Echte browser (/?mode=poll)
+- img `src=/frame?sid=..&_=N`, naturalWidth 1000, ~24 fps als tab zichtbaar (verborgen tab: ~1 fps door browser-throttling, verwacht).
+- Geen resource met duur >1 s (geen langlopende verbinding), geen `/stream` in de DOM, geen window-errors opgevangen.
+
+Verdict: PASS.
