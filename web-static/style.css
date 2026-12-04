@@ -1,0 +1,37 @@
+/* ASCII Eye: zwarte pagina, alleen het canvas. Geen UI-chrome. */
+html, body {
+  margin: 0;
+  padding: 0;
+  background: #000;
+}
+
+body {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Past in de viewport met behoud van 1000:552, gecentreerd.
+   app.js zet width/height ook exact in px (betrouwbaarder op mobiel). */
+canvas {
+  display: block;
+  width: min(100vw, calc(100vh * 1000 / 552));
+  aspect-ratio: 1000 / 552;
+  height: auto;
+  image-rendering: auto;
+  touch-action: none;
+  cursor: default;           /* zoals het pygame-venster */
+  background: #000;
+}
+
+noscript {
+  color: #f7f2eb;
+  font: 14px ui-monospace, Menlo, "SF Mono", Consolas, "DejaVu Sans Mono", monospace;
+}
