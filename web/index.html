@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ASCII EYE</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+  body { cursor: crosshair; touch-action: none; -webkit-user-select: none; user-select: none; }
+  #eye {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+    object-fit: contain;
+    object-position: center;
+    -webkit-user-drag: none;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<img id="eye" alt="">
+<script>
+(() => {
+  "use strict";
+
+  const img = document.getElementById("eye");
+  const SEND_INTERVAL = 33; // ms -> max ~30 berichten per seconde
+  const KEYS = { o: "o", g: "g", m: "m", h: "h", " ": "space" };
+
+  let sid = "";
+  let x = 0, y = 0;          // laatste genormaliseerde positie (-1..1, y omhoog)
+  let lastSend = 0;
+  let trailing = null;       // timer voor de laatste positie na een throttle-venster
+  let reconnect = null;
+
+  // Per tab een eigen sessie-id (randomUUID bestaat niet in elke context).
+  function newSid() {
+    if (window.crypto && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID().replaceAll("-", "");
+    }
+    let s = "";
+    for (let i = 0; i < 32; i++) s += Math.floor(Math.random() * 16).toString(16);
+    return s;
+  }
+
+  function connect() {
+    sid = newSid();
+    img.src = "/stream?sid=" + sid;
+  }
+
+  // Stream weg? Na 1 s opnieuw, met een nieuwe sessie.
+  img.addEventListener("error", () => {
+    if (reconnect) return;
+    reconnect = setTimeout(() => { reconnect = null; connect(); }, 1000);
+  });
+
+  // Rechthoek van het zichtbare beeld binnen <img> (object-fit: contain = letterbox).
+  function imageRect() {
+    const r = img.getBoundingClientRect();
+    const nw = img.naturalWidth, nh = img.naturalHeight;
+    if (!nw || !nh) return r;
+    const scale = Math.min(r.width / nw, r.height / nh);
+    const w = nw * scale, h = nh * scale;
+    return { left: r.left + (r.width - w) / 2, top: r.top + (r.height - h) / 2, width: w, height: h };
+  }
+
+  const clamp = (v) => Math.max(-1, Math.min(1, v));
+
+  function setPos(clientX, clientY) {
+    const r = imageRect();
+    if (!r.width || !r.height) return;
+    x = clamp(((clientX - r.left) / r.width) * 2 - 1);
+    y = clamp(1 - ((clientY - r.top) / r.height) * 2);
+  }
+
+  function post(extra) {
+    const body = Object.assign({ sid, x, y }, extra);
+    try {
+      fetch("/input", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        keepalive: true,
+      }).catch(() => {});
+    } catch (_) { /* stil negeren */ }
+  }
+
+  function sendNow(extra) {
+    if (trailing) { clearTimeout(trailing); trailing = null; }
+    lastSend = performance.now();
+    post(extra);
+  }
+
+  // Throttle met trailing send: hooguit 1 bericht per 33 ms, laatste positie komt altijd aan.
+  function sendMove() {
+    const wait = SEND_INTERVAL - (performance.now() - lastSend);
+    if (wait <= 0) sendNow();
+    else if (!trailing) trailing = setTimeout(() => { trailing = null; sendNow(); }, wait);
+  }
+
+  window.addEventListener("mousemove", (e) => { setPos(e.clientX, e.clientY); sendMove(); });
+
+  window.addEventListener("mousedown", (e) => {
+    setPos(e.clientX, e.clientY);
+    sendNow({ click: true });
+  });
+
+  window.addEventListener("touchmove", (e) => {
+    const t = e.touches[0];
+    if (!t) return;
+    e.preventDefault();
+    setPos(t.clientX, t.clientY);
+    sendMove();
+  }, { passive: false });
+
+  window.addEventListener("touchstart", (e) => {
+    const t = e.touches[0];
+    if (!t) return;
+    e.preventDefault(); // geen synthetische mousedown -> geen dubbele klik
+    setPos(t.clientX, t.clientY);
+    sendNow({ click: true });
+  }, { passive: false });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const key = KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+    if (!key) return;
+    if (key === "space") e.preventDefault();
+    if (e.repeat) return; // ingedrukt houden togglet m/h niet steeds opnieuw
+    sendNow({ key });
+  });
+
+  connect();
+})();
+</script>
+</body>
+</html>

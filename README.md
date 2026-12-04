@@ -13,6 +13,20 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python eye.py
 ```
 
+## In de browser
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+Open http://127.0.0.1:1979. Het renderen gebeurt server-side (het beeld komt als
+MJPEG-stream binnen); muis, klik en de toetsen O G M H en spatie werken zoals op de
+desktop. Zelf lokaal bouwen in plaats van de image te pullen:
+
+```bash
+docker compose -f compose.yml -f compose.build.yml up -d --build
+```
+
 ## De 7 stappen (dit is letterlijk de volgorde in eye.py)
 
 1. **Raster** — leg een grid van 168x74 cellen over het scherm. Elke cel krijgt een
